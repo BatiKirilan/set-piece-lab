@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set-piece lab: corner kicks through 360 data</title>
+<meta name="description" content="Corner kick routines, defensive marking schemes and what works against them, from StatsBomb 360 freeze frames.">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top">
+    <div>
+      <h1 data-i18n="title">Set-piece lab</h1>
+      <p class="sub"><span data-i18n="subtitle"></span>
+        <a href="https://github.com/BatiKirilan/set-piece-lab" data-i18n="codeLink">Code and method on GitHub</a></p>
+    </div>
+    <div class="controls">
+      <div class="langs" role="group" data-i18n-aria="language" aria-label="Language">
+        <button type="button" data-lang="en" lang="en">EN</button>
+        <button type="button" data-lang="tr" lang="tr">TR</button>
+        <button type="button" data-lang="it" lang="it">IT</button>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="team" data-i18n="tabTeam">Team report</button>
+        <button role="tab" aria-selected="false" data-tab="works" data-i18n="tabWorks">What works</button>
+        <button role="tab" aria-selected="false" data-tab="method" data-i18n="tabMethod">Method</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Team report -->
+    <section id="tab-team" class="tab" role="tabpanel">
+      <div class="filters">
+        <label><span data-i18n="competition">Competition</span> <select id="comp-select"></select></label>
+        <label><span data-i18n="team">Team</span> <select id="team-select"></select></label>
+      </div>
+      <div class="tiles" id="team-tiles"></div>
+
+      <div class="grid two">
+        <div class="card">
+          <h2 data-i18n="attackAdviceTitle">Attacking their corners defence</h2>
+          <p class="note" data-i18n="adviceNote"></p>
+          <ul class="plan exploit" id="advice-attack"></ul>
+        </div>
+        <div class="card">
+          <h2 data-i18n="defendAdviceTitle">Defending their corners</h2>
+          <p class="note" data-i18n="adviceNote"></p>
+          <ul class="plan beware" id="advice-defend"></ul>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <figure class="card">
+          <figcaption><h2 data-i18n="defTitle">How they defend</h2><p data-i18n="defNote"></p></figcaption>
+          <div class="gauge" id="scheme-gauge"></div>
+          <div class="gauge-legend" id="scheme-legend"></div>
+          <div class="legend" id="frame-legend" style="margin-top:12px"></div>
+          <div id="def-frame" class="chart pitch-half"></div>
+          <p class="note" id="def-frame-note"></p>
+        </figure>
+        <figure class="card">
+          <figcaption><h2 data-i18n="attTitle">Where they deliver</h2><p data-i18n="attNote"></p></figcaption>
+          <div id="delivery-map" class="chart pitch-half"></div>
+          <div class="bars" id="zone-bars" style="margin-top:12px"></div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- What works -->
+    <section id="tab-works" class="tab" role="tabpanel" hidden>
+      <div class="kpis" id="works-kpis"></div>
+      <div class="grid two">
+        <figure class="card">
+          <figcaption><h2 data-i18n="zoneTitle">xG per corner by delivery zone</h2><p data-i18n="zoneNote"></p></figcaption>
+          <div class="filters" style="margin:0 0 8px">
+            <button type="button" class="chip" data-pool="all" aria-pressed="true" data-i18n="poolAll">All</button>
+            <button type="button" class="chip" data-pool="men" aria-pressed="false" data-i18n="poolMen">Men</button>
+            <button type="button" class="chip" data-pool="women" aria-pressed="false" data-i18n="poolWomen">Women</button>
+          </div>
+          <div id="zone-chart" class="chart"></div>
+        </figure>
+        <figure class="card">
+          <figcaption><h2 data-i18n="zoneMapTitle">The zones</h2><p data-i18n="zoneMapNote"></p></figcaption>
+          <div id="zone-map" class="chart pitch-half"></div>
+        </figure>
+      </div>
+      <div class="card overflow">
+        <h2 data-i18n="schemeTitle">Delivery zone against defensive scheme</h2>
+        <p class="note" data-i18n="schemeNote"></p>
+        <table class="data heat" id="scheme-table"></table>
+      </div>
+    </section>
+
+    <!-- Method -->
+    <section id="tab-method" class="tab" role="tabpanel" hidden>
+      <div class="grid two">
+        <div class="card">
+          <h2 data-i18n="howTitle">Reading the marking scheme from one frame</h2>
+          <ol class="howto">
+            <li data-i18n="how1"></li>
+            <li data-i18n="how2"></li>
+            <li data-i18n="how3"></li>
+            <li data-i18n="how4"></li>
+          </ol>
+          <h2 style="margin-top:16px" data-i18n="checkTitle">Does it hold up?</h2>
+          <p class="note" id="consistency-note"></p>
+        </div>
+        <div class="card">
+          <h2 data-i18n="limitsTitle">Limits</h2>
+          <ul class="howto">
+            <li data-i18n="limit1"></li>
+            <li data-i18n="limit2"></li>
+            <li data-i18n="limit3"></li>
+            <li data-i18n="limit4"></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="dataLabel">Data:</span> <a href="https://github.com/statsbomb/open-data">StatsBomb Open Data</a>, <span id="footer-comps"></span>
+  </footer>
+  <div class="tooltip" id="tooltip" role="status" hidden></div>
+</div>
+<script src="i18n.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
