@@ -73,10 +73,17 @@ function showTip(evt, value, ...lines) {
   tip.style.top = y + "px";
 }
 const hideTip = () => (tip.hidden = true);
+// Mouse: follow the pointer. Touch and pen: tap to show, tap anywhere else to hide.
 function hoverable(node, fn) {
-  node.addEventListener("pointermove", (e) => fn(e));
-  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("pointermove", (e) => e.pointerType === "mouse" && fn(e));
+  node.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && hideTip());
+  node.addEventListener("click", (e) => {
+    e.stopPropagation();
+    fn(e);
+  });
 }
+document.addEventListener("click", hideTip);
+window.addEventListener("scroll", hideTip, { passive: true });
 
 // ---------- tables ----------
 function renderTable(table, columns, rows, { selected, onRowClick, sortKey, sortDir = -1 } = {}) {
