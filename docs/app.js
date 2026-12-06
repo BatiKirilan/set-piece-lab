@@ -214,6 +214,11 @@ const ZONE_RECTS = {
   back_of_box: [[102, 108, 18, 30], [102, 108, 50, 62]],
   edge: [[90, 102, 18, 62]],
 };
+// Label anchors [x, y] kept clear of the box lines.
+const ZONE_LABEL = {
+  near_post: [111, 24], six_yard: [116.5, 41], far_post: [111, 56],
+  penalty_spot: [104.5, 40], back_of_box: [105, 24], edge: [96, 40],
+};
 const ZONE_ORDER = ["near_post", "six_yard", "far_post", "penalty_spot", "back_of_box", "edge", "short"];
 const SCHEMES = ["man", "mixed", "zonal"];
 const SCHEME_COLORS = { man: "--man", mixed: "--context", zonal: "--home", unclear: "--grid" };
@@ -229,10 +234,14 @@ const pool = (zone, kind = "all") => DATA.zone_value[kind].find((z) => z.zone ==
 // ---------- team report ----------
 let myKey = "";
 
-function teamOptions(select, withNone) {
+const isWomen = (k) => k.startsWith("Women's");
+
+function teamOptions(select, withNone, sameAs) {
   select.replaceChildren();
   if (withNone) select.appendChild(el("option", { value: "" }, t("noTeam")));
   for (const c of DATA.competitions) {
+    // compare like with like: a women's opponent only against women's teams
+    if (sameAs && isWomen(c) !== isWomen(sameAs)) continue;
     const keys = teamsOf(c);
     if (!keys.length) continue;
     const og = el("optgroup", { label: c });
@@ -251,6 +260,8 @@ function initTeam() {
   $("team-select").addEventListener("change", (e) => {
     teamKey = e.target.value;
     localStorage.setItem("sp-team", teamKey);
+    fillPickers();
+    localStorage.setItem("sp-mine", myKey);
     drawTeam();
   });
   $("my-select").addEventListener("change", (e) => {
@@ -262,7 +273,8 @@ function initTeam() {
 
 function fillPickers() {
   teamOptions($("team-select"), false);
-  teamOptions($("my-select"), true);
+  if (myKey && isWomen(myKey) !== isWomen(teamKey)) myKey = "";
+  teamOptions($("my-select"), true, teamKey);
   $("team-select").value = teamKey;
   $("my-select").value = myKey;
 }
@@ -316,9 +328,14 @@ let anim = null;
 
 const clean = (n) => (n || "").replace(/\s+/g, " ").trim();
 // Short display name: drop middle names of long Spanish/Portuguese-style names.
+const PARTICLES = new Set(["da", "de", "do", "dos", "das", "del", "della", "di", "i", "y", "e", "van", "von", "der", "den", "la", "le", "ter"]);
 function short(n) {
   const p = clean(n).split(" ");
-  return p.length > 3 ? `${p[0]} ${p[p.length - 2]}` : clean(n);
+  if (p.length <= 3) return clean(n);
+  // first name + the paternal surname, skipping particles such as "da" or "i"
+  let i = p.length - 2;
+  while (i > 1 && PARTICLES.has(p[i].toLowerCase())) i--;
+  return `${p[0]} ${p[i]}`;
 }
 const teamName = (k) => k.split("|")[1].replace(" Women's", "").replace(/^WNT /, "").replace(/ W$/, "");
 
@@ -353,7 +370,8 @@ async function drawTeam() {
 
 // ---------- match plan ----------
 function firstContacts(list, att) {
-  return topCount(list.filter((r) => r[F.firstAtt] === (att ? 1 : 0) && r[F.zone] !== "short").map((r) => clean(r[F.first])));
+  // outfield aerial duels only: keeper claims and punches are not a match-up
+  return topCount(list.filter((r) => r[F.firstAtt] === (att ? 1 : 0) && r[F.zone] !== "short" && r[F.firstType] !== "Goal Keeper").map((r) => clean(r[F.first])));
 }
 function zoneShares(list) {
   const n = list.length || 1;
@@ -373,7 +391,11 @@ function drawPlan(tm, od, myTm, md) {
   $("plan-defend-title").textContent = me ? t("planDefendMine", { me, opp }) : t("planDefend", { opp });
   const b = (v) => `<b>${v}</b>`;
   const attack = [...tm.advice.attack];
-  const defend = [...tm.advice.defend];
+  // "main target: short" and "expect short corners" say the same thing: keep one
+  const mainShort = tm.advice.defend.some((a) => a.rule === "main_zone" && a.zone === "short");
+  // a "main target" only says something when it is clearly above the pool share
+  const defend = tm.advice.defend.filter((a) => !(mainShort && a.rule === "short_corners") &&
+    !(a.rule === "main_zone" && a.share < a.league * 1.15));
 
   // Their corners: who delivers, who attacks the ball.
   const takers = topCount(od.taken.map((r) => clean(r[F.taker])));
@@ -401,8 +423,6 @@ function drawPlan(tm, od, myTm, md) {
       const good = w >= DATA.def_first_contact;
       defend.push({ html: t(good ? "mineDefGood" : "mineDefBad", { me, w: b(pct(w)), avg: pct(DATA.def_first_contact) }) });
     }
-    const theirZone = Object.entries(zoneShares(od.taken)).sort((x, y) => y[1] - x[1])[0];
-    if (theirZone) defend.push({ html: t("mineGuard", { zone: b(tt("zones", theirZone[0])), p: pct(theirZone[1]) }) });
   }
   drawAdvice($("advice-attack"), attack);
   drawAdvice($("advice-defend"), defend);
@@ -871,7 +891,7 @@ function drawWorks() {
 
 function drawZoneChart() {
   const rows = DATA.zone_value[poolKind].filter((r) => r.corners >= 20);
-  const W = 460, rowH = 30, L = 120, R = 70, T = 6;
+  const W = 520, rowH = 30, L = 120, R = 130, T = 6;
   const H = T + rows.length * rowH + 26;
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
   const max = Math.max(...DATA.zone_value.all.map((r) => r.xg_per_corner + 1.96 * (r.xg_se || 0)), 0.07);
@@ -890,8 +910,8 @@ function drawZoneChart() {
     const lo = r.xg_per_corner - 1.96 * (r.xg_se || 0);
     const hi = r.xg_per_corner + 1.96 * (r.xg_se || 0);
     svgEl("line", { x1: sx(Math.max(0, lo)), x2: sx(hi), y1: y, y2: y, stroke: cssVar("--text-primary"), "stroke-width": 1.5 }, svg);
-    svgEl("text", { x: sx(hi) + 6, y: y + 4 }, svg).textContent = `${num(r.xg_per_corner, 3)} · n ${num(r.corners)}`;
-    hoverable(b, (e) => showTip(e, `${num(r.xg_per_corner, 3)} xG`, tt("zonesTitle", r.zone), `n = ${num(r.corners)}`, `${pct(r.shot_rate)} → ${t("kShot").toLowerCase()}`));
+    svgEl("text", { x: sx(hi) + 6, y: y + 4 }, svg).textContent = `${num(r.xg_per_corner, 3)} xG · ${t("nCorners", { n: num(r.corners) })}`;
+    hoverable(b, (e) => showTip(e, `${num(r.xg_per_corner, 3)} xG`, tt("zonesTitle", r.zone), t("nCorners", { n: num(r.corners) }), `${pct(r.shot_rate)} → ${t("kShot").toLowerCase()}`));
   });
   $("zone-chart").replaceChildren(svg);
 }
@@ -908,11 +928,10 @@ function drawZoneMap() {
     for (const [x0, x1, y0, y1] of rects) {
       const [u, v] = P(x1, y0);
       const r = svgEl("rect", { x: u, y: v, width: y1 - y0, height: x1 - x0, fill: mix(cLo, cHi, f), "fill-opacity": 0.9 }, g);
-      hoverable(r, (e) => showTip(e, `${num(rows[z].xg_per_corner, 3)} xG`, tt("zonesTitle", z), `n = ${num(rows[z].corners)}`));
+      hoverable(r, (e) => showTip(e, `${num(rows[z].xg_per_corner, 3)} xG`, tt("zonesTitle", z), t("nCorners", { n: num(rows[z].corners) })));
     }
-    const [x0, x1, y0, y1] = rects[0];
-    const [u, v] = P((x0 + x1) / 2, (y0 + y1) / 2);
-    const lab = svgEl("text", { x: u, y: v + 1, "text-anchor": "middle", style: "font-size:2.1px", fill: f > 0.55 ? "#fff" : cssVar("--text-primary") }, g);
+    const [u, v] = P(...ZONE_LABEL[z]);
+    const lab = svgEl("text", { x: u, y: v + 0.8, "text-anchor": "middle", style: "fill:#fff;font-size:2.3px;font-weight:700;paint-order:stroke;stroke:rgba(0,0,0,.55);stroke-width:.45px;pointer-events:none" }, g);
     lab.textContent = num(rows[z].xg_per_corner, 3);
   }
   svg.insertBefore(g, svg.firstChild);
