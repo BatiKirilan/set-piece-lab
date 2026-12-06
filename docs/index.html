@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Set-piece lab: corner kicks through 360 data</title>
 <meta name="description" content="Corner kick routines, defensive marking schemes and what works against them, from StatsBomb 360 freeze frames.">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div class="viz-root">
@@ -32,39 +32,65 @@
   <main>
     <!-- Team report -->
     <section id="tab-team" class="tab" role="tabpanel">
-      <div class="filters">
-        <label><span data-i18n="competition">Competition</span> <select id="comp-select"></select></label>
-        <label><span data-i18n="team">Team</span> <select id="team-select"></select></label>
+      <div class="picker">
+        <label class="pick"><span data-i18n="pickOpponent">Opponent</span><select id="team-select"></select></label>
+        <span class="vs">vs</span>
+        <label class="pick"><span data-i18n="pickMine">Your team (optional)</span><select id="my-select"></select></label>
       </div>
       <div class="tiles" id="team-tiles"></div>
 
       <div class="grid two">
         <div class="card">
-          <h2 data-i18n="attackAdviceTitle">Attacking their corners defence</h2>
-          <p class="note" data-i18n="adviceNote"></p>
+          <h2 id="plan-attack-title"></h2>
+          <p class="note adviceNote"></p>
           <ul class="plan exploit" id="advice-attack"></ul>
         </div>
         <div class="card">
-          <h2 data-i18n="defendAdviceTitle">Defending their corners</h2>
-          <p class="note" data-i18n="adviceNote"></p>
+          <h2 id="plan-defend-title"></h2>
+          <p class="note adviceNote"></p>
           <ul class="plan beware" id="advice-defend"></ul>
         </div>
       </div>
 
-      <div class="grid two">
+
+      <div class="card story">
+        <h2 data-i18n="summaryTitle">In short</h2>
+        <ul class="story-list" id="team-story"></ul>
+      </div>
+
+      <div class="grid replay-grid">
         <figure class="card">
-          <figcaption><h2 data-i18n="defTitle">How they defend</h2><p data-i18n="defNote"></p></figcaption>
-          <div class="gauge" id="scheme-gauge"></div>
-          <div class="gauge-legend" id="scheme-legend"></div>
-          <div class="legend" id="frame-legend" style="margin-top:12px"></div>
-          <div id="def-frame" class="chart pitch-half"></div>
-          <p class="note" id="def-frame-note"></p>
+          <figcaption><h2 data-i18n="replayTitle">Corner replay</h2><p data-i18n="replayNote"></p></figcaption>
+          <div class="replay-controls">
+            <button type="button" class="btn" id="rp-prev" aria-label="Previous">‹</button>
+            <button type="button" class="btn" id="rp-play" data-i18n="play">▶ Replay</button>
+            <button type="button" class="btn" id="rp-next" aria-label="Next">›</button>
+            <span class="note" id="rp-count"></span>
+          </div>
+          <div id="replay" class="chart replay"></div>
+          <p class="caption" id="rp-caption"></p>
+          <div class="legend" id="rp-legend"></div>
         </figure>
-        <figure class="card">
-          <figcaption><h2 data-i18n="attTitle">Where they deliver</h2><p data-i18n="attNote"></p></figcaption>
-          <div id="delivery-map" class="chart pitch-half"></div>
-          <div class="bars" id="zone-bars" style="margin-top:12px"></div>
-        </figure>
+        <div class="card corner-list-card">
+          <div class="seg" id="list-side" role="group">
+            <button type="button" data-side="taken"></button>
+            <button type="button" data-side="faced"></button>
+          </div>
+          <div class="chips" id="outcome-chips" style="margin-top:10px"></div>
+          <ol class="corner-list" id="corner-list"></ol>
+        </div>
+      </div>
+
+      <div class="grid three">
+        <div class="card overflow"><h2 data-i18n="takersTitle">Who takes them</h2><table class="data" id="takers-table"></table></div>
+        <div class="card overflow"><h2 data-i18n="targetsTitle">Who attacks the ball</h2><table class="data" id="targets-table"></table></div>
+        <div class="card overflow"><h2 data-i18n="defendersTitle">Who defends them</h2><table class="data" id="defenders-table"></table></div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="attTitle">Where they deliver</h2>
+        <p class="note" data-i18n="attNote"></p>
+        <div class="bars" id="zone-bars"></div>
       </div>
     </section>
 
@@ -125,7 +151,7 @@
   </footer>
   <div class="tooltip" id="tooltip" role="status" hidden></div>
 </div>
-<script src="i18n.js?v=1"></script>
-<script src="app.js?v=2"></script>
+<script src="i18n.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

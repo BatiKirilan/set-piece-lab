@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -32,34 +33,53 @@ def _records(df: pd.DataFrame, nd: int = 3) -> list[dict]:
     return out
 
 
-def _frame(fr: pd.DataFrame, row: pd.Series) -> dict:
-    """One freeze frame, mirrored like the corner, with each defender's marking role."""
-    f = fr[fr["event_id"] == row["event_id"]].astype({"x": float, "y": float})
-    y = 80 - f["y"] if row["side"] == "right" else f["y"]
-    f = f.assign(y=y)
-    att = f[f["teammate"] & ~f["actor"]]
-    pts = []
-    for _, p in f.iterrows():
-        if p["actor"]:
+ROLE_CODE = {"att": "a", "man": "m", "zone": "z", "def": "d", "gk": "g", "taker": "t"}
+
+
+def _players(f: pd.DataFrame | None, side: str) -> list:
+    """Freeze-frame players, mirrored like the corner, each with a role code:
+    a attacker, t taker, g goalkeeper, m defender marking a player, z holding a zone,
+    d other defender."""
+    if f is None or not len(f):
+        return []
+    x = f["x"].to_numpy(float)
+    y = f["y"].to_numpy(float)
+    if side == "right":
+        y = 80 - y
+    mate, actor, keeper = (f[k].to_numpy(bool) for k in ("teammate", "actor", "keeper"))
+    att = mate & ~actor
+    out = []
+    for i in range(len(f)):
+        if actor[i]:
             role = "taker"
-        elif p["teammate"]:
+        elif mate[i]:
             role = "att"
-        elif p["keeper"]:
+        elif keeper[i]:
             role = "gk"
         else:
-            d = np.hypot(att["x"] - p["x"], att["y"] - p["y"]).min() if len(att) else 30
+            d = np.hypot(x[att] - x[i], y[att] - y[i]).min() if att.any() else 30.0
             role = ("man" if d <= corners.MAN_DIST else "zone" if d >= corners.ZONE_DIST
                     else "def")
-        pts.append([_r(p["x"], 1), _r(p["y"], 1), role])
-    return {"players": pts, "end": [_r(row["end_x"], 1), _r(row["end_ym"], 1)],
-            "zone": row["zone"], "xg": _r(row["xg"]), "goal": bool(row["goal"])}
+        out.append([round(float(x[i]), 1), round(float(y[i]), 1), ROLE_CODE[role]])
+    return out
 
 
-def _representative(c: pd.DataFrame, target: float) -> pd.Series | None:
-    ok = c[(c["def_box"] >= 7) & (c["scheme"] != "unclear") & (c["zone"] != "short")]
-    if not len(ok):
-        return None
-    return ok.loc[(ok["man_share"] - target).abs().idxmin()]
+def _corner_record(r, frames_by_event: dict, opponent: str) -> list:
+    """Compact corner record for the dashboard (field order documented in docs/app.js)."""
+    tech = r["technique"] if isinstance(r["technique"], str) else "Unknown"
+    first = r["first_player"] if isinstance(r["first_player"], str) else ""
+    return [
+        int(r["minute"]) + 1, opponent, r["player"] or "", tech, r["zone"],
+        _r(r["end_x"], 1), _r(r["end_ym"], 1), r["outcome"],
+        first, int(bool(r["first_att"])) if first else -1,
+        r["first_type"] if first else "", _r(r["first_x"], 1), _r(r["first_y"], 1),
+        r["shot_list"], _players(frames_by_event.get(r["event_id"]), r["side"]),
+        r["scheme"], _r(r["xg"]),
+    ]
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
 def cmd_download(_args) -> None:
@@ -81,24 +101,31 @@ def cmd_build(_args) -> None:
     cards = analysis.team_cards(c)
     print("scheme consistency", cons, "| team cards:", len(cards))
 
+    ch = corners.chains(ev, c)
+    c = c.merge(ch, on="event_id", how="left")
+    frames_by_event = {k: g for k, g in fr.groupby("event_id")}
+    (DOCS / "teams").mkdir(parents=True, exist_ok=True)
+
     teams = {}
     for _, card in cards.iterrows():
-        key = f"{card['competition']}|{card['team']}"
-        att = c[(c["competition"] == card["competition"]) & (c["team"] == card["team"])]
-        dfd = c[(c["competition"] == card["competition"]) & (c["defending"] == card["team"])]
-        rep_d = _representative(dfd, card["man_share"]) if pd.notna(card["man_share"]) else None
-        main_zone = max(analysis.ZONES, key=lambda z: card.get(f"zone_{z}", 0))
-        att_main = att[(att["zone"] == main_zone) & (att["att_box"] >= 4)]
-        rep_a = att_main.sort_values("att_box", ascending=False).iloc[0] if len(att_main) else None
+        comp, name = card["competition"], card["team"]
+        key = f"{comp}|{name}"
+        att = c[(c["competition"] == comp) & (c["team"] == name)].sort_values(["match_id", "t"])
+        dfd = c[(c["competition"] == comp) & (c["defending"] == name)].sort_values(
+            ["match_id", "t"])
+        file = slug(key) + ".json"
+        detail = {
+            "taken": [_corner_record(r, frames_by_event, r["defending"])
+                      for _, r in att.iterrows()],
+            "faced": [_corner_record(r, frames_by_event, r["team"]) for _, r in dfd.iterrows()],
+        }
+        (DOCS / "teams" / file).write_text(
+            json.dumps(detail, ensure_ascii=False, separators=(",", ":")))
         teams[key] = {
             "card": {k: (_r(v) if isinstance(v, (float, np.floating, np.integer)) else v)
                      for k, v in card.items()},
             "advice": analysis.advice(card, sv, zv, cards),
-            "deliveries": [[_r(x, 1), _r(y, 1), int(s > 0), int(g)] for x, y, s, g in zip(
-                att["end_x"], att["end_ym"], att["shots"], att["goal"], strict=True)
-                if pd.notna(x)],
-            "frame_def": _frame(fr, rep_d) if rep_d is not None else None,
-            "frame_att": _frame(fr, rep_a) if rep_a is not None else None,
+            "file": file,
         }
 
     out = {
@@ -108,6 +135,9 @@ def cmd_build(_args) -> None:
         "zone_value": {"all": _records(zv), "women": _records(zv_w), "men": _records(zv_m)},
         "scheme_value": _records(sv),
         "scheme_counts": c["scheme"].value_counts().to_dict(),
+        "outcomes": c["outcome"].value_counts(normalize=True).round(4).to_dict(),
+        "def_first_contact": _r(1 - c.loc[(c["zone"] != "short") & c["first_att"].notna(),
+                                          "first_att"].astype(bool).mean()),
         "consistency": cons,
         "base_rates": {"xg_per_corner": _r(c["xg"].mean()),
                        "goal_rate": _r(c["goal"].mean()),

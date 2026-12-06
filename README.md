@@ -15,9 +15,12 @@ StatsBomb 360 freeze frames.
 
 ## What's inside
 
-**Team report.** Pick a competition and a team: how they defend corners (man-oriented,
-zonal or mixed, with a typical set-up), where they deliver their own, and rule-based advice
-for both sides of the ball, generated from how the team compares with the other 63.
+**Team report.** Pick a competition and a team and get the story in plain language: how
+many corners became shots and goals, who takes them, who attacks the ball, their best
+chance and the biggest one they allowed. Every corner is listed with its outcome (goal,
+shot, keeper, cleared, kept the ball) and can be replayed: players stand where the 360
+frame put them at the kick, while the delivery, the first contact and any shot are
+animated from the event data. Rule-based advice covers both sides of the ball.
 
 **What works.** xG per corner by delivery zone (men, women, all), and which zones pay off
 against each defensive scheme.

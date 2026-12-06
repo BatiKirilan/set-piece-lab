@@ -150,3 +150,75 @@ def build(events: pd.DataFrame, frames: pd.DataFrame, matches: pd.DataFrame) -> 
     c["competition"] = c["match_id"].map(meta["competition"])
     c["women"] = c["match_id"].map(meta["women"])
     return c
+
+
+# ----------------------------------------------------------------- event chains
+
+CONTACT = {"Ball Receipt*", "Clearance", "Goal Keeper", "Shot", "Interception",
+           "Ball Recovery", "Miscontrol", "Block", "Duel", "Foul Committed", "Foul Won"}
+DEFENSIVE = {"Clearance", "Interception", "Ball Recovery", "Block", "Duel", "Foul Committed"}
+OUTCOMES = ["goal", "shot", "keeper", "cleared", "retained", "out", "other"]
+
+
+def chains(events: pd.DataFrame, c: pd.DataFrame, window: float = SHOT_WINDOW,
+           look_ahead: int = 25) -> pd.DataFrame:
+    """What happened after each corner: first contact, shots and a one-word outcome.
+
+    Locations are put in the attacking team's frame (defenders' events are flipped) and
+    mirrored like the corner itself, so everything can be drawn on the same picture.
+    """
+    ev = events[["match_id", "index", "t", "type", "team", "player", "x", "y", "shot_xg",
+                 "shot_outcome", "shot_body_part", "possession"]]
+    base = c[["event_id", "match_id", "index", "t", "team", "side", "possession",
+              "pass_outcome"]].rename(columns={"index": "c_index", "t": "c_t", "team": "att",
+                                               "possession": "c_poss"})
+    m = base.merge(ev, on="match_id")
+    m = m[(m["index"] > m["c_index"]) & (m["index"] <= m["c_index"] + look_ahead)
+          & (m["t"] - m["c_t"] <= window)]
+    m = m.sort_values(["event_id", "index"])
+    is_att = m["team"] == m["att"]
+    x = np.where(is_att, m["x"], 120 - m["x"])
+    y = np.where(is_att, m["y"], 80 - m["y"])
+    m = m.assign(is_att=is_att, x=x, y=np.where(m["side"] == "right", 80 - y, y))
+
+    contact = m[m["type"].isin(CONTACT) & m["player"].notna()
+                & ~((m["type"] == "Duel") & m["is_att"])]
+    first = contact.groupby("event_id").head(1).set_index("event_id")
+    shots = m[(m["type"] == "Shot") & m["is_att"] & (m["possession"] == m["c_poss"])]
+
+    out = pd.DataFrame(index=c["event_id"])
+    out["first_player"] = first["player"]
+    out["first_att"] = first["is_att"]
+    out["first_type"] = first["type"]
+    out["first_x"], out["first_y"] = first["x"], first["y"]
+    shot_lists = shots.groupby("event_id").apply(
+        lambda d: [[round(float(a), 1), round(float(b), 1), round(float(g or 0), 3), p,
+                    bp or "", o or ""]
+                   for a, b, g, p, bp, o in zip(d["x"], d["y"], d["shot_xg"], d["player"],
+                                                d["shot_body_part"], d["shot_outcome"],
+                                                strict=True)],
+        include_groups=False)
+    out["shot_list"] = shot_lists.reindex(out.index)
+    out["shot_list"] = out["shot_list"].apply(lambda v: v if isinstance(v, list) else [])
+
+    def outcome(row, pass_out):
+        shots_ = row["shot_list"]
+        if any(s[5] == "Goal" for s in shots_):
+            return "goal"
+        if shots_:
+            return "shot"
+        if pass_out == "Out":
+            return "out"
+        ft, fa = row["first_type"], row["first_att"]
+        if isinstance(ft, str):
+            if ft == "Goal Keeper" and fa is False:
+                return "keeper"
+            if not fa and ft in DEFENSIVE | {"Ball Receipt*", "Miscontrol"}:
+                return "cleared"
+            if fa:
+                return "retained"
+        return "other"
+
+    po = c.set_index("event_id")["pass_outcome"]
+    out["outcome"] = [outcome(r, po.get(i)) for i, r in out.iterrows()]
+    return out.reset_index()
